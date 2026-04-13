@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🦕 DinoLengua – Ortografía</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: #050510;
+    display: flex; align-items: center; justify-content: center;
+    min-height: 100svh; padding: 20px 10px;
+    font-family: 'Press Start 2P', 'Courier New', monospace;
+    touch-action: manipulation;
+  }
+  #wrap { position:relative; width:100%; max-width:720px; }
+  canvas {
+    display:block; width:100%; height:auto; image-rendering:pixelated;
+    -webkit-user-select:none; user-select:none; touch-action:manipulation;
+  }
+
+  /* ── Question overlay ── */
+  #qi {
+    position:absolute; top:0; left:0; right:0; bottom:16px;
+    display:none; align-items:center; justify-content:center;
+    background:rgba(0,0,16,0.82); z-index:20; padding:8px;
+  }
+  #qbox {
+    background:#10102e; border:4px solid #ffd040; border-radius:10px;
+    padding:18px 20px; text-align:center;
+    width:100%; max-width:400px;
+    box-shadow:0 0 0 2px #10102e, 0 0 0 6px rgba(255,208,64,0.15);
+  }
+  #qsubtitle { font-size:7px; color:#ffd040; margin-bottom:10px; letter-spacing:1px; }
+  #qword {
+    font-size:clamp(13px,3.5vw,20px); color:#fff;
+    margin-bottom:6px; letter-spacing:2px; line-height:1.6;
+    word-break:break-word;
+  }
+  #qrule { font-size:6px; color:#8899aa; margin-bottom:14px; min-height:10px; }
+  #qdots { display:flex; justify-content:center; gap:9px; margin-bottom:14px; }
+  .dot { width:13px; height:13px; border-radius:50%; background:#ffd040; border:2px solid #aa8800; transition:background .2s; }
+  .dot.x { background:#ff3030; border-color:#880000; }
+  /* Choice buttons */
+  #qchoices { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-bottom:8px; }
+  .qbtn {
+    font-family:'Press Start 2P','Courier New',monospace;
+    font-size:clamp(14px,4vw,20px); padding:10px 18px; min-width:70px;
+    background:#000; color:#3aff3a; border:3px solid #3aaa3a; border-radius:6px;
+    cursor:pointer; box-shadow:3px 3px 0 #1a5a1a;
+    transition:transform .08s, box-shadow .08s;
+    touch-action:manipulation;
+  }
+  .qbtn:hover { transform:translate(-1px,-1px); box-shadow:4px 4px 0 #1a5a1a; }
+  .qbtn:active { transform:translate(2px,2px); box-shadow:1px 1px 0 #1a5a1a; }
+  .qbtn.correct { background:#0a3a0a; border-color:#3aff3a; color:#3aff3a; }
+  .qbtn.wrong   { background:#3a0000; border-color:#ff3030; color:#ff3030; animation:shake .35s; }
+  .qbtn:disabled { opacity:.5; cursor:not-allowed; }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-7px)} 75%{transform:translateX(7px)} }
+  #qhint { font-size:7px; color:#ff6060; min-height:14px; line-height:1.6; }
+
+  #tinfo {
+    background:#080818; border:2px solid #1a1a3a; border-top:none;
+    border-radius:0 0 6px 6px; font-size:7px; color:#3a3a6a;
+    text-align:center; padding:5px 0; letter-spacing:1px;
+  }
+
+  /* ── Rotate overlay ── */
+  #rotate-msg {
+    display:none; position:fixed; inset:0; background:#050510; z-index:999;
+    flex-direction:column; align-items:center; justify-content:center;
+    gap:24px; text-align:center; padding:20px;
+  }
+  #rotate-msg .dino-icon { font-size:64px; animation:tilt 1.4s ease-in-out infinite; }
+  @keyframes tilt { 0%,100%{transform:rotate(-20deg)} 50%{transform:rotate(20deg)} }
+  #rotate-msg p { font-family:'Press Start 2P',monospace; color:#ffd040; font-size:clamp(8px,3vw,12px); line-height:2; }
+  #rotate-msg small { font-family:'Press Start 2P',monospace; color:#3a6a3a; font-size:clamp(6px,2vw,9px); }
+
+  @media (orientation:portrait) { #rotate-msg{display:flex} #wrap{visibility:hidden} }
+  @media (orientation:landscape){ #rotate-msg{display:none}  #wrap{visibility:visible} }
+
+  @media (max-width:480px) {
+    body { padding:10px 6px; }
+    #qbox { padding:14px 10px; }
+    #qword { font-size:13px; }
+    .qbtn { font-size:14px; padding:9px 12px; min-width:56px; }
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="cv" width="720" height="300"></canvas>
+  <div id="qi">
+    <div id="qbox">
+      <div id="qsubtitle">¡ELIGE LA LETRA CORRECTA!</div>
+      <div id="qword">her__ívoro</div>
+      <div id="qrule"></div>
+      <div id="qdots">
+        <div class="dot" id="d0"></div>
+        <div class="dot" id="d1"></div>
+        <div class="dot" id="d2"></div>
+      </div>
+      <div id="qchoices"></div>
+      <div id="qhint"></div>
+    </div>
+  </div>
+  <div id="tinfo">Regla: B y V</div>
+</div>
+
+<script>
+const cv = document.getElementById('cv');
+const cx = cv.getContext('2d');
+const W = 720, H = 300;
+const HH = 44;
+const GY = 250;
+const DX = 85;
+
+// ── Word database ─────────────────────────────────
+// Each entry: { word, blank, options, answer, hint }
+// blank: index(es) of missing chars shown as __
+// word shown as display string with __ where blank should be
+const DB = {
+  // ── B vs V ─────────────────────────────────────────────────────
+  bv: [
+    { display:'her__ívoro',   answer:'b', options:['b','v'],     hint:'Herbívoro: come hierba → B' },
+    { display:'car__onero',   answer:'b', options:['b','v'],     hint:'Carbonero → B' },
+    { display:'a__eja',       answer:'b', options:['b','v'],     hint:'Abeja → B' },
+    { display:'bo__ina',      answer:'b', options:['b','v'],     hint:'Bocina → B' },
+    { display:'es__ejo',      answer:'p', options:['p','b','v'], hint:'Espejo → P (¡trampa!)' },
+    { display:'__iaje',       answer:'v', options:['b','v'],     hint:'Viaje → V' },
+    { display:'__aca',        answer:'v', options:['b','v'],     hint:'Vaca → V' },
+    { display:'__icicleta',   answer:'b', options:['b','v'],     hint:'Bicicleta → B' },
+    { display:'__urro',       answer:'b', options:['b','v'],     hint:'Burro → B' },
+    { display:'__entana',     answer:'v', options:['b','v'],     hint:'Ventana → V' },
+    { display:'nú__ero',      answer:'m', options:['m','n'],     hint:'Número → M antes de P y B' },
+    { display:'__oluntad',    answer:'v', options:['b','v'],     hint:'Voluntad → V' },
+    { display:'ca__allo',     answer:'b', options:['b','v'],     hint:'Caballo → B' },
+    { display:'cu__o',        answer:'v', options:['b','v'],     hint:'Cubo tiene B, cuvo no existe' },
+    { display:'o__eja',       answer:'v', options:['b','v'],     hint:'Oveja → V' },
+    { display:'li__ro',       answer:'b', options:['b','v'],     hint:'Libro → B' },
+    { display:'__rasa',       answer:'g', options:['g','b','v'], hint:'Grasa → G (¡trampa!)' },
+    { display:'__ueno',       answer:'b', options:['b','v'],     hint:'Bueno → B' },
+    { display:'__erdad',      answer:'v', options:['b','v'],     hint:'Verdad → V' },
+    { display:'ham__re',      answer:'b', options:['b','v'],     hint:'Hambre → B' },
+  ],
+
+  // ── H (con o sin H) ────────────────────────────────────────────
+  h: [
+    { display:'__oja',        answer:'h', options:['h','–'],  hint:'Hoja lleva H' },
+    { display:'__uevo',       answer:'h', options:['h','–'],  hint:'Huevo lleva H' },
+    { display:'__ormiga',     answer:'h', options:['h','–'],  hint:'Hormiga lleva H' },
+    { display:'__ierro',      answer:'h', options:['h','–'],  hint:'Hierro lleva H' },
+    { display:'__elado',      answer:'h', options:['h','–'],  hint:'Helado lleva H' },
+    { display:'__ilo',        answer:'h', options:['h','–'],  hint:'Hilo lleva H' },
+    { display:'__ospital',    answer:'h', options:['h','–'],  hint:'Hospital lleva H' },
+    { display:'__ambre',      answer:'h', options:['h','–'],  hint:'Hambre lleva H' },
+    { display:'__umo',        answer:'h', options:['h','–'],  hint:'Humo lleva H' },
+    { display:'__orno',       answer:'h', options:['h','–'],  hint:'Horno lleva H' },
+    { display:'__úmedo',      answer:'h', options:['h','–'],  hint:'Húmedo lleva H' },
+    { display:'__éroes',      answer:'h', options:['h','–'],  hint:'Héroes lleva H' },
+    { display:'c__ampiñón',   answer:'h', options:['h','–'],  hint:'Champiñón → CH' },
+    { display:'__rbol',       answer:'á', options:['á','ha'],  hint:'Árbol no lleva H' },
+    { display:'__eroe',       answer:'h', options:['h','–'],  hint:'Héroe lleva H' },
+    { display:'__nimal',      answer:'a', options:['a','ha'],  hint:'Animal no lleva H' },
+    { display:'__abitación',  answer:'h', options:['h','–'],  hint:'Habitación lleva H' },
+    { display:'eco',          answer:'–', options:['h','–'],  hint:'Eco no lleva H' },
+    { display:'__ueso',       answer:'h', options:['h','–'],  hint:'Hueso lleva H' },
+    { display:'__ablar',      answer:'h', options:['h','–'],  hint:'Hablar lleva H' },
+  ],
+
+  // ── C / S / Z ───────────────────────────────────────────────────
+  csz: [
+    { display:'cora__ón',     answer:'z', options:['c','s','z'], hint:'Corazón → Z' },
+    { display:'__apato',      answer:'z', options:['c','s','z'], hint:'Zapato → Z' },
+    { display:'bra__o',       answer:'z', options:['c','s','z'], hint:'Brazo → Z' },
+    { display:'lu__es',       answer:'c', options:['c','s','z'], hint:'Luces (plural de luz) → C' },
+    { display:'__irco',       answer:'c', options:['c','z'],     hint:'Circo → C (ante i/e)' },
+    { display:'__ebra',       answer:'c', options:['c','z'],     hint:'Cebra → C (ante e)' },
+    { display:'lu__',         answer:'z', options:['c','s','z'], hint:'Luz → Z al final' },
+    { display:'voi__e',       answer:'c', options:['c','s','z'], hint:'Voces → C' },
+    { display:'la__o',        answer:'z', options:['c','s','z'], hint:'Lazo → Z' },
+    { display:'__ena',        answer:'c', options:['c','z'],     hint:'Cena → C (ante e)' },
+    { display:'__orro',       answer:'z', options:['c','z'],     hint:'Zorro → Z' },
+    { display:'pelo__a',      answer:'t', options:['t','c','z'], hint:'Pelota → T (¡trampa!)' },
+    { display:'cru__',        answer:'z', options:['c','s','z'], hint:'Cruz → Z al final' },
+    { display:'estre__a',     answer:'ll', options:['ll','y'],   hint:'Estrella → LL (¡trampa!)' },
+    { display:'vo__',         answer:'z', options:['c','s','z'], hint:'Voz → Z al final' },
+    { display:'__oco',        answer:'p', options:['p','c','z'], hint:'Poco → P (¡trampa!)' },
+    { display:'__ielo',       answer:'c', options:['c','z'],     hint:'Cielo → C (ante ie)' },
+    { display:'di__',         answer:'z', options:['c','s','z'], hint:'Diz/Diez → Z al final' },
+    { display:'cabe__a',      answer:'z', options:['c','s','z'], hint:'Cabeza → Z' },
+    { display:'__anahoria',   answer:'z', options:['c','z'],     hint:'Zanahoria → Z' },
+  ],
+
+  // ── LL vs Y ─────────────────────────────────────────────────────
+  lly: [
+    { display:'__uvia',       answer:'ll', options:['ll','y'], hint:'Lluvia → LL' },
+    { display:'estre__a',     answer:'ll', options:['ll','y'], hint:'Estrella → LL' },
+    { display:'pa__aso',      answer:'ll', options:['ll','y'], hint:'Payaso → Y' },
+    { display:'ca__e',        answer:'ll', options:['ll','y'], hint:'Calle → LL' },
+    { display:'__lave',       answer:'ll', options:['ll','y'], hint:'Llave → LL' },
+    { display:'__egua',       answer:'y',  options:['ll','y'], hint:'Yegua → Y' },
+    { display:'po__o',        answer:'ll', options:['ll','y'], hint:'Pollo → LL' },
+    { display:'__ema',        answer:'y',  options:['ll','y'], hint:'Yema → Y' },
+    { display:'boti__a',      answer:'ll', options:['ll','y'], hint:'Botella → LL' },
+    { display:'__erba',       answer:'h',  options:['h','ll','y'],hint:'Hierba → H (¡trampa!)' },
+    { display:'si__a',        answer:'ll', options:['ll','y'], hint:'Silla → LL' },
+    { display:'a__er',        answer:'y',  options:['ll','y'], hint:'Ayer → Y' },
+    { display:'to__a',        answer:'ll', options:['ll','y'], hint:'Toalla → LL' },
+    { display:'__udo',        answer:'ll', options:['ll','y'], hint:'Lludo no existe → Ludo/Nudo' },
+    { display:'o__ente',      answer:'y',  options:['ll','y'], hint:'Oyente → Y' },
+    { display:'ba__ar',       answer:'ll', options:['ll','y'], hint:'Bailar → no es LL (¡trampa!)' },
+    { display:'cuchi__o',     answer:'ll', options:['ll','y'], hint:'Cuchillo → LL' },
+    { display:'re__o',        answer:'ll', options:['ll','y'], hint:'Rello no existe → Rello/Rayo' },
+    { display:'ha__azgo',     answer:'ll', options:['ll','y'], hint:'Hallazgo → LL' },
+    { display:'__endo',       answer:'y',  options:['ll','y'], hint:'Yendo → Y' },
+  ],
+
+  // ── G vs J ──────────────────────────────────────────────────────
+  gj: [
+    { display:'via__e',       answer:'j', options:['g','j'], hint:'Viaje → J' },
+    { display:'__irafa',      answer:'j', options:['g','j'], hint:'Jirafa → J' },
+    { display:'__eneral',     answer:'g', options:['g','j'], hint:'General → G (ante e/i, sonido suave)' },
+    { display:'na__ador',     answer:'g', options:['g','j'], hint:'Nadador → no G (¡trampa!)' },
+    { display:'__ota',        answer:'g', options:['g','j'], hint:'Gota → G' },
+    { display:'relo__',       answer:'j', options:['g','j'], hint:'Reloj → J' },
+    { display:'di__o',        answer:'j', options:['g','j'], hint:'Dijo → J' },
+    { display:'__ardín',      answer:'j', options:['g','j'], hint:'Jardín → J' },
+    { display:'__igante',     answer:'g', options:['g','j'], hint:'Gigante → G' },
+    { display:'tra__e',       answer:'j', options:['g','j'], hint:'Traje → J' },
+    { display:'__ente',       answer:'g', options:['g','j'], hint:'Gente → G' },
+    { display:'bru__a',       answer:'j', options:['g','j'], hint:'Bruja → J' },
+    { display:'__uego',       answer:'j', options:['g','j'], hint:'Juego → J' },
+    { display:'__oma',        answer:'g', options:['g','j'], hint:'Goma → G' },
+    { display:'a__uja',       answer:'g', options:['g','j'], hint:'Aguja → G' },
+    { display:'__este',       answer:'g', options:['g','j'], hint:'Geste → G' },
+    { display:'__inete',      answer:'j', options:['g','j'], hint:'Jinete → J' },
+    { display:'ori__en',      answer:'g', options:['g','j'], hint:'Origen → G' },
+    { display:'__aula',       answer:'j', options:['g','j'], hint:'Jaula → J' },
+    { display:'le__enda',     answer:'y', options:['g','j','y'],hint:'Leyenda → Y (¡trampa!)' },
+  ],
+
+  // ── Tildes / Acentos ────────────────────────────────────────────
+  tildes: [
+    { display:'caf__',        answer:'é', options:['e','é'],     hint:'Café: aguda terminada en vocal → tilde' },
+    { display:'arb__l',       answer:'o', options:['o','ó'],     hint:'Árbol: esdrújula → tilde en la á' },
+    { display:'l__piz',       answer:'á', options:['a','á'],     hint:'Lápiz: esdrújula → tilde' },
+    { display:'sol',          answer:'–', options:['–','tilde'], hint:'Sol: aguda terminada en l → sin tilde' },
+    { display:'jard__n',      answer:'i', options:['i','í'],     hint:'Jardín: aguda en n → tilde' },
+    { display:'cam__n',       answer:'ó', options:['o','ó'],     hint:'Camión: tilde en la ó' },
+    { display:'nuv__',        answer:'e', options:['e','é'],     hint:'Nube: grave terminada en e → sin tilde' },
+    { display:'tel__fono',    answer:'é', options:['e','é'],     hint:'Teléfono: esdrújula → tilde' },
+    { display:'miérc__les',   answer:'o', options:['o','ó'],     hint:'Miércoles: esdrújula, tilde ya está' },
+    { display:'can__ón',      answer:'c', options:['c','k'],     hint:'Canción → C (¡trampa!)' },
+    { display:'m__sica',      answer:'ú', options:['u','ú'],     hint:'Música: esdrújula → tilde' },
+    { display:'cant__',       answer:'o', options:['o','ó'],     hint:'Canto: grave terminada en o → sin tilde' },
+    { display:'im__gen',      answer:'a', options:['a','á'],     hint:'Imagen: grave → sin tilde en la a' },
+    { display:'p__jaro',      answer:'á', options:['a','á'],     hint:'Pájaro: esdrújula → tilde' },
+    { display:'coraz__n',     answer:'ó', options:['o','ó'],     hint:'Corazón: aguda en n → tilde' },
+    { display:'árb__l',       answer:'o', options:['o','ó'],     hint:'Árbol: ya tiene la tilde en á' },
+    { display:'exám__n',      answer:'e', options:['e','é'],     hint:'Examen: grave → sin tilde' },
+    { display:'p__ato',       answer:'a', options:['a','á'],     hint:'Pato: grave en o → sin tilde' },
+    { display:'niñ__',        answer:'o', options:['o','ó'],     hint:'Niño: grave en o → sin tilde' },
+    { display:'bist__c',      answer:'é', options:['e','é'],     hint:'Bistec → sin tilde (¡trampa!)' },
+  ],
+};
+
+// Levels map: which rule set per level bracket
+function getRule(l) {
+  if (l<=5)  return 'bv';
+  if (l<=10) return 'h';
+  if (l<=15) return 'csz';
+  if (l<=20) return 'lly';
+  if (l<=25) return 'gj';
+  return 'tildes';
+}
+function getRuleName(l) {
+  const names = { bv:'B y V', h:'H muda', csz:'C · S · Z', lly:'LL y Y', gj:'G y J', tildes:'Tildes' };
+  return names[getRule(l)];
+}
+
+// ── State ─────────────────────────────────────────
+let gs = 'start'; // start|playing|question|wait|levelDone|gameOver|win
+let lv = 1, lives = 3, score = 0;
+let correct = 0, levelWrong = 0, lastWrong = 0;
+let frame = 0, scroll = 0;
+const NEED = 3;
+let dino = { y:GY, vy:0, jumping:false, state:'run', timer:0 };
+let obs = null, obsTimer = 100;
+let q = null, qWrong = 0;
+let parts = [];
+let qTimer = null, lifeLostThisQ = false;
+
+// ── Word pool per rule ────────────────────────────
+let usedIdx = {};
+function mkQ(l) {
+  const rule = getRule(l);
+  const pool = DB[rule];
+  if (!usedIdx[rule]) usedIdx[rule] = [];
+  // Refresh if all used
+  if (usedIdx[rule].length >= pool.length) usedIdx[rule] = [];
+  let idx;
+  do { idx = Math.random() * pool.length | 0; } while (usedIdx[rule].includes(idx));
+  usedIdx[rule].push(idx);
+  return { ...pool[idx], rule };
+}
+
+function spd(l) { return 4.0 + (l-1)*0.16; }
+
+// ── Mountains ─────────────────────────────────────
+function genMtn(n, seed, minW, maxW, minH, maxH) {
+  let s = seed;
+  const r = () => { s = (s*1664525+1013904223)&0x7fffffff; return s/0x7fffffff; };
+  const pts = []; let x = 0;
+  for (let i = 0; i < n; i++) {
+    const w = (minW+r()*(maxW-minW))|0, h = (minH+r()*(maxH-minH))|0;
+    pts.push(x, w, h); x += w;
+  }
+  return { pts, total:x };
+}
+const M1 = genMtn(60, 0xABCD, 70, 160, 35, 80);
+const M2 = genMtn(90, 0x1234, 35, 90, 14, 42);
+
+function rr(x,y,w,h,r){ cx.beginPath(); cx.roundRect(x,y,w,h,r); }
+function ct(txt,y,fs,col,x){
+  cx.fillStyle=col; cx.font=`${fs}px 'Press Start 2P',monospace`;
+  cx.textAlign=x?'left':'center';
+  cx.fillText(txt, x||W/2, y);
+  cx.textAlign='left';
+}
+
+// ── HUD ───────────────────────────────────────────
+function drawHUD(){
+  cx.fillStyle='#08081e'; cx.fillRect(0,0,W,HH);
+  cx.strokeStyle='#2a2a6a'; cx.lineWidth=2;
+  cx.beginPath(); cx.moveTo(0,HH); cx.lineTo(W,HH); cx.stroke();
+
+  ct('NVL',14,7,'#3a3a6a',12); ct(`${lv}/30`,30,12,'#ffd040',12);
+  ct(getRuleName(lv),14,6,'#6666aa',55);
+
+  for(let i=0;i<3;i++){
+    cx.fillStyle=i<lives?'#ff3355':'#2a1a2a';
+    cx.beginPath(); cx.arc(310+i*28,22,10,0,6.28); cx.fill();
+    if(i<lives){ cx.fillStyle='#ff6688'; cx.fillRect(306+i*28,14,5,4); cx.fillRect(311+i*28,14,5,4); }
+  }
+
+  ct('NIVEL',14,7,'#3a3a6a',395);
+  const pw=165,ph=8,px=395,py=22;
+  cx.fillStyle='#0a0a2a'; cx.fillRect(px,py,pw,ph);
+  cx.fillStyle='#5555ff'; cx.fillRect(px,py,(correct/NEED)*pw,ph);
+  cx.strokeStyle='#5555ff'; cx.lineWidth=1; cx.strokeRect(px,py,pw,ph);
+  ct(`${correct}/${NEED}`,32,7,'#8888ff',395+pw+6);
+
+  ct('PTS',14,7,'#3a3a6a',595); ct(`${score}`,30,10,'#ffd040',595);
+}
+
+// ── Background ────────────────────────────────────
+function drawBG(){
+  const dark=Math.min(1,(lv-1)/22);
+  const h1=(18-dark*14)|0, h2=(28-dark*20)|0;
+  const gr=cx.createLinearGradient(0,HH,0,GY);
+  gr.addColorStop(0,`hsl(240,60%,${h1}%)`);
+  gr.addColorStop(1,`hsl(220,50%,${h2}%)`);
+  cx.fillStyle=gr; cx.fillRect(0,HH,W,GY-HH);
+  if(lv>10){
+    const a=Math.min(0.9,(lv-10)/7);
+    for(let i=0;i<32;i++){
+      const sx=(i*7919*31+9999)%W, sy=HH+((i*6271*13+1111)%(GY-HH-20));
+      cx.fillStyle=`rgba(255,255,255,${a})`;
+      cx.beginPath(); cx.arc(sx,sy,.8+(i%3)*.4,0,6.28); cx.fill();
+    }
+  }
+  drawMtns(M1,scroll*.10,GY-4,`hsl(240,20%,${Math.max(5,12-lv*.22)|0}%)`);
+  drawMtns(M2,scroll*.28,GY-1,`hsl(200,18%,${Math.max(4,11-lv*.15)|0}%)`);
+  const gl=Math.max(7,15-lv*.15)|0;
+  cx.fillStyle=`hsl(120,32%,${gl}%)`; cx.fillRect(0,GY,W,H-GY-16);
+  cx.fillStyle=`hsl(120,38%,${gl+6}%)`; cx.fillRect(0,GY-2,W,5);
+  cx.fillStyle=`hsl(120,34%,${gl+4}%)`;
+  for(let i=0;i<15;i++){
+    const gx=((i*58-scroll*.6)%(W+58)+W+58)%(W+58)-58;
+    cx.fillRect(gx,GY+8,26,3);
+  }
+}
+function drawMtns({pts,total},rawOff,baseY,color){
+  const off=rawOff%total;
+  cx.fillStyle=color; cx.beginPath(); cx.moveTo(-5,H); cx.lineTo(-5,baseY);
+  for(let rep=0;rep<=1;rep++)
+    for(let i=0;i<pts.length;i+=3){
+      const bx=pts[i]+rep*total-off;
+      cx.lineTo(bx+pts[i+1]/2,baseY-pts[i+2]);
+      cx.lineTo(bx+pts[i+1],baseY);
+    }
+  cx.lineTo(W+5,baseY); cx.lineTo(W+5,H); cx.fill();
+}
+
+// ── Dino ──────────────────────────────────────────
+function drawDino(x,y){
+  const hurt=dino.state==='hurt', celebrate=dino.state==='win';
+  let dy=y;
+  if(celebrate) dy-=Math.abs(Math.sin(frame*.22))*8;
+  const G=hurt?'#d04848':'#5ec45e', DG=hurt?'#922020':'#3a8a3a';
+  const LG='#7adc7a', BY='#c0e89a', WH='#fff', BK='#111';
+  const lp=dino.jumping?7:Math.sin(frame*.22)*8;
+  cx.fillStyle=DG;
+  cx.beginPath();
+  cx.moveTo(x+3,dy-28); cx.quadraticCurveTo(x-18,dy-18,x-28,dy-14);
+  cx.quadraticCurveTo(x-22,dy-10,x-8,dy-12); cx.quadraticCurveTo(x-2,dy-21,x+3,dy-22); cx.fill();
+  cx.fillStyle=DG;
+  const bly=dino.jumping?9:Math.max(3,12-lp);
+  cx.fillRect(x+16,dy-bly,9,bly); cx.fillRect(x+13,dy-3,14,3);
+  cx.fillStyle=G; rr(x+1,dy-45,32,22,7); cx.fill();
+  cx.fillStyle=BY; rr(x+6,dy-38,20,14,5); cx.fill();
+  cx.fillStyle=DG;
+  const fly=dino.jumping?9:Math.max(3,12+lp);
+  cx.fillRect(x+1,dy-fly,9,fly); cx.fillRect(x-1,dy-3,14,3);
+  cx.fillStyle=G; cx.fillRect(x+19,dy-60,12,17);
+  cx.fillStyle=G; rr(x+12,dy-76,28,18,[7,7,4,4]); cx.fill();
+  cx.fillStyle=LG;
+  for(let i=0;i<3;i++){cx.beginPath();cx.moveTo(x+16+i*6,dy-76);cx.lineTo(x+19+i*6,dy-85);cx.lineTo(x+22+i*6,dy-76);cx.fill();}
+  cx.fillStyle=DG; rr(x+32,dy-70,12,9,[0,4,4,0]); cx.fill();
+  cx.fillStyle='#e8e8e8'; cx.fillRect(x+34,dy-62,3,2); cx.fillRect(x+38,dy-62,3,2);
+  cx.fillStyle=WH; cx.beginPath(); cx.arc(x+26,dy-65,5,0,6.28); cx.fill();
+  cx.fillStyle=BK; cx.beginPath(); cx.arc(x+27,dy-65,3,0,6.28); cx.fill();
+  cx.fillStyle=WH; cx.fillRect(x+27,dy-67,2,2);
+  if(hurt){ cx.strokeStyle=BK; cx.lineWidth=2; cx.beginPath(); cx.moveTo(x+22,dy-73); cx.lineTo(x+30,dy-71); cx.stroke(); }
+  cx.fillStyle=DG; rr(x+24,dy-50,7,10,3); cx.fill();
+  if(celebrate){
+    const cols=['#ffd040','#3aff3a','#ff88bb','#88ddff','#ffaa44'];
+    for(let i=0;i<5;i++){
+      const cycle=(frame*2+i*16)%72, prog=cycle/72;
+      const sx=x-8+i*13+Math.sin(frame*.09+i*1.2)*3, sy=dy-52-prog*60;
+      cx.globalAlpha=Math.max(0,1-prog*1.5); cx.fillStyle=cols[i];
+      cx.font='13px serif'; cx.fillText(i%2===0?'★':'✦',sx-5,sy+6);
+    }
+    cx.globalAlpha=1;
+  }
+}
+
+// ── Book obstacle ─────────────────────────────────
+function drawBook(rx){
+  // A big open book
+  cx.fillStyle='#8b4513';
+  cx.fillRect(rx,GY-36,50,36);
+  cx.fillStyle='#daa520';
+  cx.fillRect(rx+2,GY-34,22,32);
+  cx.fillRect(rx+26,GY-34,22,32);
+  cx.fillStyle='#f5deb3';
+  cx.fillRect(rx+3,GY-33,20,30);
+  cx.fillRect(rx+27,GY-33,20,30);
+  // Lines of text
+  cx.fillStyle='#888';
+  for(let i=0;i<5;i++){
+    cx.fillRect(rx+5,GY-29+i*6,16,2);
+    cx.fillRect(rx+29,GY-29+i*6,16,2);
+  }
+  // Spine
+  cx.fillStyle='#5a2a00';
+  cx.fillRect(rx+23,GY-36,4,36);
+  // Shadow
+  cx.fillStyle='rgba(0,0,0,0.2)';
+  cx.beginPath(); cx.ellipse(rx+25,GY+2,28,5,0,0,6.28); cx.fill();
+}
+
+// ── Pencil obstacle (flying) ──────────────────────
+function drawPencil(px,py){
+  const angle=-0.3, fl=Math.sin(frame*.12)*6;
+  cx.save();
+  cx.translate(px+30,py+fl);
+  cx.rotate(angle);
+  // Body
+  cx.fillStyle='#ffd700'; cx.fillRect(-30,-6,55,12);
+  // Eraser end
+  cx.fillStyle='#ff9999'; cx.fillRect(25,-6,10,12);
+  cx.fillStyle='#ccc'; cx.fillRect(22,-6,4,12);
+  // Tip
+  cx.fillStyle='#daa520';
+  cx.beginPath(); cx.moveTo(-30,-6); cx.lineTo(-44,0); cx.lineTo(-30,6); cx.fill();
+  // Graphite tip
+  cx.fillStyle='#333';
+  cx.beginPath(); cx.moveTo(-40,-2); cx.lineTo(-44,0); cx.lineTo(-40,2); cx.fill();
+  // Lines on body
+  cx.strokeStyle='rgba(0,0,0,0.15)'; cx.lineWidth=1;
+  [-10,0,10].forEach(x=>{ cx.beginPath(); cx.moveTo(x,-6); cx.lineTo(x,6); cx.stroke(); });
+  cx.restore();
+}
+
+// ── Ruler obstacle ────────────────────────────────
+function drawRuler(rx){
+  cx.fillStyle='#f0c040';
+  cx.fillRect(rx,GY-18,60,18);
+  cx.fillStyle='#c8a000';
+  cx.fillRect(rx,GY-18,60,3);
+  cx.fillStyle='#333';
+  for(let i=0;i<=6;i++){
+    cx.fillRect(rx+4+i*8,GY-15, 1, i%2===0?8:5);
+    if(i<6){ cx.font='4px monospace'; cx.fillStyle='#333';
+      cx.textAlign='center'; cx.fillText(i+1,rx+8+i*8,GY-5); cx.textAlign='left'; }
+  }
+  cx.fillStyle='rgba(0,0,0,0.2)';
+  cx.beginPath(); cx.ellipse(rx+30,GY+2,32,5,0,0,6.28); cx.fill();
+}
+
+// ── Particles ─────────────────────────────────────
+function spawnParts(x,y,color,n=14){
+  for(let i=0;i<n;i++){
+    const a=Math.random()*6.28, sp=1.5+Math.random()*4.5;
+    parts.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-2.8,color,r:2.5+Math.random()*3.5,life:(35+Math.random()*20)|0,max:55});
+  }
+}
+function drawParts(){
+  for(let i=parts.length-1;i>=0;i--){
+    const p=parts[i];
+    cx.globalAlpha=p.life/p.max; cx.fillStyle=p.color;
+    cx.beginPath(); cx.arc(p.x,p.y,p.r,0,6.28); cx.fill();
+    p.x+=p.vx; p.y+=p.vy; p.vy+=.2; p.life--;
+    if(p.life<=0) parts.splice(i,1);
+  }
+  cx.globalAlpha=1;
+}
+
+// ── Overlay ───────────────────────────────────────
+function overlay(a=0.88){ cx.fillStyle=`rgba(0,0,16,${a})`; cx.fillRect(0,0,W,H-16); }
+
+// ── Start screen ──────────────────────────────────
+function drawStart(){
+  drawBG(); overlay(0.84);
+
+  // Title
+  cx.fillStyle='#1a1a6a'; cx.font="20px 'Press Start 2P',monospace";
+  cx.textAlign='center'; cx.fillText('DinoLengua',W/2+2,26); cx.textAlign='left';
+  cx.fillStyle='#6666ff'; cx.font="20px 'Press Start 2P',monospace";
+  cx.textAlign='center'; cx.fillText('DinoLengua',W/2,24); cx.textAlign='left';
+  ct('¡Lengua y ortografía con el dino!',42,6,'#ffd040');
+
+  // 6 rule cards — shifted right to leave room for dino on the left
+  const rules=[
+    { label:'B y V',   color:'#74aaff', stroke:'#3355cc', bg:'#050a28', desc:'herBívoro / Vaca' },
+    { label:'H muda',  color:'#aa88ff', stroke:'#6644aa', bg:'#0d0520', desc:'Hoja · Huevo' },
+    { label:'C·S·Z',   color:'#ff8844', stroke:'#cc4400', bg:'#200800', desc:'Corazón · Circo' },
+    { label:'LL y Y',  color:'#55dd55', stroke:'#228822', bg:'#031403', desc:'Lluvia · Yegua' },
+    { label:'G y J',   color:'#ffdd44', stroke:'#aa8800', bg:'#1a1400', desc:'Jirafa · Gente' },
+    { label:'Tildes',  color:'#ff6688', stroke:'#aa2244', bg:'#1a0010', desc:'Café · Árbol' },
+  ];
+  // Cards start at x=90 to leave 88px for the dino on the left
+  const bw=96, bh=100, gap=8;
+  const bx0=90, by=55;
+
+  rules.forEach((b,i)=>{
+    const bx=bx0+i*(bw+gap);
+    cx.fillStyle='rgba(0,0,0,0.35)';
+    cx.beginPath(); cx.roundRect(bx+3,by+3,bw,bh,8); cx.fill();
+    cx.fillStyle=b.bg;
+    cx.beginPath(); cx.roundRect(bx,by,bw,bh,8); cx.fill();
+    cx.strokeStyle=b.stroke; cx.lineWidth=2;
+    cx.beginPath(); cx.roundRect(bx,by,bw,bh,8); cx.stroke();
+    cx.fillStyle='rgba(255,255,255,0.1)';
+    cx.beginPath(); cx.roundRect(bx+4,by+4,40,14,3); cx.fill();
+    cx.fillStyle='#aaaaaa'; cx.font="5px 'Press Start 2P',monospace"; cx.textAlign='left';
+    cx.fillText(`NVL ${i*5+1}-${i*5+5}`,bx+7,by+14);
+    cx.fillStyle=b.color;
+    cx.font="8px 'Press Start 2P',monospace"; cx.textAlign='center';
+    cx.fillText(b.label, bx+bw/2, by+46);
+    cx.fillStyle='rgba(255,255,255,0.35)';
+    cx.font="5px 'Press Start 2P',monospace";
+    cx.fillText(b.desc, bx+bw/2, by+62);
+    cx.fillStyle=b.stroke;
+    cx.fillText('5 niveles', bx+bw/2, by+bh-8);
+    cx.textAlign='left';
+  });
+
+  // Dino drawn LAST so it appears on top of everything
+  const bounce=Math.abs(Math.sin(frame*.07))*7;
+  drawDino(42, GY-38-bounce);
+
+  if((frame/32|0)%2===0) ct('CLICK en una regla para empezar · ESC = salir',284,6,'#778899');
+}
+
+// ── Level Done ────────────────────────────────────
+function drawLevelDone(){
+  drawBG(); overlay(); drawParts(); drawDino(W/2-20,GY-5);
+  const s=lastWrong===0?'★★★':lastWrong<=2?'★★☆':'★☆☆';
+  const col=lastWrong===0?'#ffd040':lastWrong<=2?'#aaaa00':'#886600';
+  ct(`NIVEL ${lv-1} SUPERADO`,H/2-58,14,'#6666ff');
+  ct(s,H/2-22,28,col);
+  ct(`Puntuacion: ${score}`,H/2+18,9,'#ffd040');
+  if((frame/28|0)%2===0) ct('[ ESPACIO o CLICK para continuar ]',H/2+55,7,'#fff');
+}
+
+function drawGameOver(){
+  drawBG(); overlay();
+  cx.fillStyle='#ff2020'; cx.font="28px 'Press Start 2P',monospace"; cx.textAlign='center';
+  cx.fillText('GAME',W/2,H/2-38); cx.fillText('OVER',W/2,H/2-8); cx.textAlign='left';
+  ct(`Nivel ${lv}/30`,H/2+22,8,'#aaaaaa');
+  ct(`Puntuacion: ${score}`,H/2+40,9,'#ffd040');
+  if((frame/28|0)%2===0) ct('[ ESPACIO o CLICK para reintentar ]',H/2+64,7,'#fff');
+}
+
+function drawWin(){
+  drawBG(); overlay(0.82);
+  if(frame%7===0) spawnParts(80+Math.random()*560,H/2+60,['#ffd040','#6666ff','#ff88bb','#88aaff'][Math.random()*4|0],6);
+  drawParts();
+  const bounce=Math.abs(Math.sin(frame*.15))*10;
+  drawDino(W/2-20,GY-45-bounce);
+  ct('¡CAMPEÓN DE',H/2-68,14,'#ffd040');
+  ct('ORTOGRAFÍA!',H/2-46,14,'#6666ff');
+  ct('¡Superaste los 30 niveles!',H/2-4,8,'#3aaa3a');
+  ct(`Puntuacion final: ${score}`,H/2+18,9,'#ffd040');
+  if((frame/28|0)%2===0) ct('[ ESPACIO o CLICK para jugar de nuevo ]',H/2+55,7,'#fff');
+}
+
+// ── Spawn obstacle ────────────────────────────────
+function spawnObs(){
+  const r = Math.random();
+  let type;
+  if(lv<=8)       type = r<0.5 ? 'book' : 'ruler';
+  else if(lv<=18) type = r<0.4 ? 'pencil' : r<0.7 ? 'book' : 'ruler';
+  else            type = r<0.35 ? 'pencil' : r<0.65 ? 'book' : 'ruler';
+  const flying = type==='pencil';
+  obs = { type, x:W+30, y:flying?GY-70:GY, frozen:false };
+  obsTimer = (80+Math.random()*55)|0;
+}
+
+// ── Trigger question ──────────────────────────────
+function triggerQ(){
+  if(qTimer){ clearTimeout(qTimer); qTimer=null; }
+  q = mkQ(lv); qWrong=0; lifeLostThisQ=false;
+  gs='question';
+
+  document.getElementById('qword').innerHTML = q.display.replace('__','<span style="color:#ffd040;text-decoration:underline">___</span>');
+  document.getElementById('qrule').textContent = getRuleName(lv);
+  document.getElementById('qhint').textContent='';
+  for(let i=0;i<3;i++) document.getElementById(`d${i}`).className='dot';
+
+  // Build choice buttons
+  const choicesEl = document.getElementById('qchoices');
+  choicesEl.innerHTML='';
+  // Shuffle options
+  const opts=[...q.options].sort(()=>Math.random()-.5);
+  opts.forEach(opt=>{
+    const btn=document.createElement('button');
+    btn.className='qbtn'; btn.textContent=opt.toUpperCase();
+    btn.addEventListener('click', ()=>checkAns(opt));
+    btn.addEventListener('touchend', e=>{ e.preventDefault(); checkAns(opt); },{ passive:false });
+    choicesEl.appendChild(btn);
+  });
+
+  document.getElementById('qi').style.display='flex';
+}
+
+function checkAns(chosen){
+  if(gs!=='question'||lifeLostThisQ) return;
+  const btns=document.querySelectorAll('.qbtn');
+  btns.forEach(b=>b.disabled=true);
+
+  if(chosen===q.answer){
+    // Correct
+    if(qTimer){ clearTimeout(qTimer); qTimer=null; }
+    playSound(true);
+    spawnParts(obs?obs.x-20:W/2, obs?obs.y-10:GY-30,'#ffd040',18);
+    spawnParts(DX+20,GY-45,'#6666ff',10);
+    // Highlight correct button
+    btns.forEach(b=>{ if(b.textContent.toLowerCase()===chosen) b.classList.add('correct'); });
+    setTimeout(()=>{
+      document.getElementById('qi').style.display='none';
+      obs=null; correct++;
+      score+=Math.max(50,100+(lv-1)*15+Math.max(0,2-qWrong)*20);
+      dino.vy=-13; dino.jumping=true; dino.state='jump';
+      if(correct>=NEED){ dino.state='win'; dino.timer=100; lastWrong=levelWrong; gs='wait'; }
+      else gs='playing';
+    },400);
+
+  } else {
+    // Wrong
+    playSound(false);
+    qWrong++; levelWrong++;
+    btns.forEach(b=>{ if(b.textContent.toLowerCase()===chosen) b.classList.add('wrong'); });
+    if(qWrong<=3) document.getElementById(`d${qWrong-1}`).className='dot x';
+    document.getElementById('qhint').textContent=q.hint;
+
+    if(qWrong>=3){
+      lifeLostThisQ=true;
+      lives--; dino.state='hurt'; dino.timer=55;
+      const nextGs=lives<=0?'gameOver':'playing';
+      qTimer=setTimeout(()=>{
+        qTimer=null;
+        document.getElementById('qi').style.display='none';
+        obs=null; gs=nextGs;
+      },1800);
+    } else {
+      setTimeout(()=>{
+        btns.forEach(b=>{ b.disabled=false; b.classList.remove('wrong'); });
+      },500);
+    }
+  }
+}
+
+// ── Update ────────────────────────────────────────
+function update(){
+  frame++;
+  if(gs==='playing'){
+    scroll+=spd(lv);
+    if(dino.jumping){ dino.vy+=.60; dino.y+=dino.vy; if(dino.y>=GY){dino.y=GY;dino.vy=0;dino.jumping=false;dino.state='run';} }
+    if(dino.timer>0){ dino.timer--; if(!dino.timer) dino.state='run'; }
+    if(!obs){ obsTimer--; if(obsTimer<=0) spawnObs(); }
+    if(obs&&!obs.frozen){ obs.x-=spd(lv); if(obs.x<=DX+115){obs.frozen=true;triggerQ();} if(obs.x<-90)obs=null; }
+  } else if(gs==='wait'){
+    scroll+=spd(lv)*.4;
+    if(frame%8===0){
+      const cols=['#ffd040','#6666ff','#ff88bb','#88aaff','#ffaa44'];
+      const col=cols[Math.random()*cols.length|0];
+      const bx=DX+Math.random()*40-10;
+      for(let i=0;i<4;i++){
+        const a=-Math.PI/2+(-0.6+Math.random()*1.2), sp=3+Math.random()*4;
+        parts.push({x:bx,y:GY-50,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,color:col,r:3+Math.random()*3,life:40+Math.random()*20|0,max:60});
+      }
+    }
+    if(dino.timer>0) dino.timer--;
+    else { gs='levelDone'; correct=0; levelWrong=0; lv++; }
+  } else if(gs==='start'||gs==='levelDone'||gs==='gameOver'||gs==='win'){
+    scroll+=.5;
+  }
+}
+
+// ── Render ────────────────────────────────────────
+function render(){
+  cx.clearRect(0,0,W,H);
+  if(gs==='start')     { drawStart(); return; }
+  if(gs==='levelDone') { drawLevelDone(); return; }
+  if(gs==='gameOver')  { drawGameOver(); return; }
+  if(gs==='win')       { drawWin(); return; }
+
+  drawBG();
+  if(obs){
+    if(obs.type==='book')   drawBook(obs.x-25);
+    if(obs.type==='pencil') drawPencil(obs.x-30,obs.y);
+    if(obs.type==='ruler')  drawRuler(obs.x-30);
+  }
+  drawDino(DX, dino.y);
+  drawParts();
+  drawHUD();
+  cx.fillStyle='rgba(0,0,20,.6)'; cx.fillRect(0,H-17,W,17);
+}
+
+// ── Audio ─────────────────────────────────────────
+let ac=null;
+function getAC(){ if(!ac) ac=new(window.AudioContext||window.webkitAudioContext)(); return ac; }
+function playSound(ok){
+  try{
+    const a=getAC();
+    if(ok){
+      [523,659,784].forEach((f,i)=>{
+        const o=a.createOscillator(),g=a.createGain();
+        o.connect(g); g.connect(a.destination); o.frequency.value=f; o.type='square';
+        const t=a.currentTime+i*.08; g.gain.setValueAtTime(.07,t); g.gain.linearRampToValueAtTime(0,t+.1);
+        o.start(t); o.stop(t+.12);
+      });
+    } else {
+      const o=a.createOscillator(),g=a.createGain();
+      o.connect(g); g.connect(a.destination);
+      o.frequency.setValueAtTime(220,a.currentTime); o.frequency.linearRampToValueAtTime(100,a.currentTime+.28);
+      g.gain.setValueAtTime(.12,a.currentTime); g.gain.linearRampToValueAtTime(0,a.currentTime+.3);
+      o.start(); o.stop(a.currentTime+.32);
+    }
+  }catch(e){}
+}
+
+// ── Controls ──────────────────────────────────────
+function action(){
+  if(gs==='start')    { startGame(); return; }
+  if(gs==='levelDone'){ nextLevel(); return; }
+  if(gs==='gameOver'||gs==='win') { gs='start'; return; }
+}
+
+function startGame(){
+  lv=1; lives=3; score=0; correct=0; levelWrong=0; lastWrong=0;
+  obs=null; obsTimer=100; frame=0; scroll=0; parts=[]; usedIdx={};
+  dino={y:GY,vy:0,jumping:false,state:'run',timer:0};
+  if(qTimer){ clearTimeout(qTimer); qTimer=null; }
+  lifeLostThisQ=false;
+  document.getElementById('qi').style.display='none';
+  gs='playing';
+  updateRuleInfo();
+}
+
+function nextLevel(){
+  if(lv>30){ gs='win'; return; }
+  obs=null; obsTimer=(80+Math.random()*45)|0;
+  if(qTimer){ clearTimeout(qTimer); qTimer=null; }
+  lifeLostThisQ=false;
+  dino={y:GY,vy:0,jumping:false,state:'run',timer:0};
+  gs='playing';
+  updateRuleInfo();
+}
+
+function updateRuleInfo(){
+  document.getElementById('tinfo').textContent=`Regla: ${getRuleName(lv)} · Nivel ${lv}/30`;
+}
+
+// ── Events ────────────────────────────────────────
+cv.addEventListener('click', e=>{
+  const rect=cv.getBoundingClientRect();
+  const mx=(e.clientX-rect.left)*(W/rect.width);
+  const my=(e.clientY-rect.top)*(H/rect.height);
+  if(gs==='start') handleStartClick(mx,my);
+  else action();
+});
+cv.addEventListener('touchend', e=>{
+  e.preventDefault();
+  const t=e.changedTouches[0];
+  const rect=cv.getBoundingClientRect();
+  const mx=(t.clientX-rect.left)*(W/rect.width);
+  const my=(t.clientY-rect.top)*(H/rect.height);
+  if(gs==='start') handleStartClick(mx,my);
+  else action();
+},{ passive:false });
+
+function handleStartClick(mx,my){
+  // Click on any card starts from the corresponding level
+  const bw=96, bh=100, gap=8;
+  const bx0=90, by=55;
+  for(let i=0;i<6;i++){
+    const bx=bx0+i*(bw+gap);
+    if(mx>=bx&&mx<=bx+bw&&my>=by&&my<=by+bh){
+      startFromLevel(i*5+1); return;
+    }
+  }
+  // Click anywhere else → start from level 1
+  startGame();
+}
+
+function startFromLevel(startLv){
+  lv=startLv; lives=3; score=0; correct=0; levelWrong=0; lastWrong=0;
+  obs=null; obsTimer=100; frame=0; scroll=0; parts=[]; usedIdx={};
+  dino={y:GY,vy:0,jumping:false,state:'run',timer:0};
+  if(qTimer){ clearTimeout(qTimer); qTimer=null; }
+  lifeLostThisQ=false;
+  document.getElementById('qi').style.display='none';
+  gs='playing';
+  updateRuleInfo();
+}
+
+document.addEventListener('keydown', e=>{
+  if(e.code==='Space'){
+    e.preventDefault();
+    action();
+  }
+  if(e.code==='Escape'){
+    if(gs==='playing'||gs==='question'||gs==='wait'||gs==='levelDone'){
+      if(qTimer){ clearTimeout(qTimer); qTimer=null; }
+      document.getElementById('qi').style.display='none';
+      gs='start';
+    } else if(gs==='gameOver'||gs==='win'){
+      gs='start';
+    }
+  }
+});
+
+// ── Loop ──────────────────────────────────────────
+(function loop(){ update(); render(); requestAnimationFrame(loop); })();
+</script>
+
+<!-- Rotate overlay -->
+<div id="rotate-msg">
+  <div class="dino-icon">🦕</div>
+  <p>¡GIRA TU<br>DISPOSITIVO!</p>
+  <small>Este juego funciona<br>en horizontal</small>
+</div>
+</body>
+</html>
